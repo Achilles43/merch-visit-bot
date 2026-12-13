@@ -4,7 +4,9 @@
 
 | Question | Where it lands | Current default |
 |---|---|---|
-| Days like `5,1` — visit on **both** days or **either**? | `MULTI_DAY_MODE=both\|either` | `both` |
+| ~~Days like `5,1` — both or either?~~ **Answered: both** (2 visits/week) | `MULTI_DAY_MODE=both` | `both` |
+| ~~Merchandiser vs pre-seller?~~ **Answered:** `MARLIN` in the route code = merchandiser, else pre-seller | `roleForRoute()` in `src/importer/people.ts` | applied |
+| Routes with ~80 stops/day in the export (client: impossible) | Import summary warns about > 35 stops on one weekday — client must fix those rows | warning only |
 | Route code → real person mapping | `data/people.csv` → `npm run import:people` or admin upload | one fake person per route |
 | Full list of Libo Group brands | `config/brands.ts` (used by both AI prompts) | Flormar, Bioten, Den Höggen, Carroten |
 | Do shops have IDs in the client's ERP? | Add the ID column to the export and use it as the shop key in `src/domain/shopKey.ts` + `src/importer/parse.ts` | key = chain + name + address |

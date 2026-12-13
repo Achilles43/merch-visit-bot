@@ -3,6 +3,11 @@ import { eq, notInArray, sql } from "drizzle-orm";
 import { db, schema } from "../db/index.ts";
 import { cleanText, normalisePhone } from "../domain/shopKey.ts";
 
+/** Client rule: route codes containing "MARLIN" are merchandiser routes, all others pre-seller. */
+export function roleForRoute(routeCode: string): "merchandiser" | "preseller" {
+  return /marlin/i.test(routeCode) ? "merchandiser" : "preseller";
+}
+
 export interface PeopleSummary { read: number; created: number; updated: number; deactivated: number; skipped: string[]; unknownRoutes: string[] }
 
 /** Import people.csv: `route_code,full_name,phone,role,supervisor_name`. Upsert by phone. */
@@ -18,7 +23,9 @@ export async function importPeople(csvText: string): Promise<PeopleSummary> {
       const routeCode = cleanText(rec.route_code);
       const fullName = cleanText(rec.full_name);
       const phone = normalisePhone(rec.phone);
-      const role = cleanText(rec.role).toLowerCase() === "preseller" ? "preseller" : "merchandiser";
+      const given = cleanText(rec.role).toLowerCase();
+      // An explicit role in the CSV wins; otherwise derive it from the route code.
+      const role = given === "preseller" || given === "merchandiser" ? given : roleForRoute(routeCode);
       if (!routeCode || !fullName || phone.length < 6) {
         summary.skipped.push(`line ${i + 2}: route_code, full_name and phone are required`);
         continue;
@@ -55,7 +62,8 @@ export function placeholderPeopleCsv(routeCodes: string[]): string {
   const lines = ["route_code,full_name,phone,role,supervisor_name"];
   routeCodes.forEach((code, i) => {
     const n = String(i + 1).padStart(2, "0");
-    lines.push([code, `ტესტ მერჩანდაიზერი ${n}`, `5550000${n}`, "merchandiser", `ტესტ სუპერვაიზერი ${Math.floor(i / 10) + 1}`].map(csvCell).join(","));
+    const role = roleForRoute(code);
+    lines.push([code, `ტესტ ${role === "merchandiser" ? "მერჩანდაიზერი" : "პრესელერი"} ${n}`, `5550000${n}`, role, `ტესტ სუპერვაიზერი ${Math.floor(i / 10) + 1}`].map(csvCell).join(","));
   });
   return lines.join("\n") + "\n";
 }

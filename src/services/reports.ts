@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { config } from "../config.ts";
+import { config, PRODUCT_NAME } from "../config.ts";
 import { db, schema } from "../db/index.ts";
 import { flagLabel } from "../domain/rules.ts";
 import { addDays, kaDate, kaMonth, localTime } from "../domain/time.ts";
@@ -98,7 +98,7 @@ const dash = (v: number | null, suffix = "") => (v == null ? "—" : `${v}${suff
 export function renderDailyMessage(r: DailyReport): string {
   const t = r.totals;
   const out: string[] = [
-    `📊 <b>დღის რეპორტი — ${esc(kaDate(r.date))}</b>${r.supervisor ? `\nსუპერვაიზერი: ${esc(r.supervisor)}` : ""}`,
+    `📊 <b>${PRODUCT_NAME} · დღის რეპორტი — ${esc(kaDate(r.date))}</b>${r.supervisor ? `\nსუპერვაიზერი: ${esc(r.supervisor)}` : ""}`,
     "",
     `გეგმა: <b>${t.planned}</b> · ✅ ${t.verified} · ⚠️ ${t.flagged} · ❌ ${t.missed}`,
     `შესრულება: <b>${t.completionPct}%</b>${t.offRoute ? ` · მარშრუტს გარეთ: ${t.offRoute}` : ""}`,
@@ -155,7 +155,7 @@ export function renderDailyHtml(r: DailyReport): string {
   const t = r.totals;
   const img = (key: string | null, full: string | null) => (key ? `<a href="${mediaUrl(full ?? key)}"><img loading="lazy" src="${mediaUrl(key)}" alt="ვიზიტის ფოტო"></a>` : "");
   const body = `
-<h1>დღის რეპორტი</h1><div class="sub">${esc(kaDate(r.date))}${r.supervisor ? " · სუპერვაიზერი: " + esc(r.supervisor) : ""}</div>
+<div class="sub">${PRODUCT_NAME}</div><h1>დღის რეპორტი</h1><div class="sub">${esc(kaDate(r.date))}${r.supervisor ? " · სუპერვაიზერი: " + esc(r.supervisor) : ""}</div>
 <div class="kpis">
   <div class="kpi"><b>${t.planned}</b><span>გეგმა</span></div>
   <div class="kpi ok"><b>${t.verified}</b><span>დადასტურებული</span></div>
@@ -174,7 +174,7 @@ ${r.flagged.length ? r.flagged.map((f) => `<div class="card row">${img(f.thumbKe
 <h2>დღის საუკეთესო ფოტოები</h2>
 ${r.top.length ? `<div class="photos">${r.top.map((x) => `<figure>${img(x.thumbKey, x.photoKey)}<figcaption><b>${x.score}/10</b> · ${esc(x.person)}<br>${esc(x.shop)}</figcaption></figure>`).join("")}</div>` : `<div class="card sub">AI შეფასება ჯერ არ არის.</div>`}
 ${r.notConnected && !r.supervisor ? `<p class="sub">Telegram-თან დაუკავშირებელი: ${r.notConnected} თანამშრომელი (რეპორტში არ ითვლება).</p>` : ""}`;
-  return page(`დღის რეპორტი ${r.date}`, body);
+  return page(`${PRODUCT_NAME} · დღის რეპორტი ${r.date}`, body);
 }
 
 export function dailyReportUrl(date: string, supervisor: string | null): string {
@@ -242,15 +242,15 @@ export async function buildMonthlyReport(year: number, month: number): Promise<M
 }
 
 export function renderMonthlyMessage(r: MonthlyReport): string {
-  const out = [`🏅 <b>თვის რეიტინგი — ${esc(kaMonth(r.month))} ${r.year}</b>`, "<i>შესრულების % · საშ. AI ქულა</i>", ""];
+  const out = [`🏅 <b>${PRODUCT_NAME} · თვის რეიტინგი — ${esc(kaMonth(r.month))} ${r.year}</b>`, "<i>შესრულების % · საშ. AI ქულა</i>", ""];
   if (!r.rows.length) out.push("მონაცემები არ არის.");
   r.rows.forEach((x, i) => out.push(`${["🥇", "🥈", "🥉"][i] ?? `${i + 1}.`} ${esc(x.name)} — <b>${x.completionPct}%</b> (${x.done}/${x.planned}) · ${dash(x.avgScore)}`));
   return out.join("\n");
 }
 
 export function renderMonthlyHtml(r: MonthlyReport): string {
-  return page(`თვის რეიტინგი ${r.year}-${r.month}`, `
-<h1>თვის რეიტინგი</h1><div class="sub">${esc(kaMonth(r.month))} ${r.year} · შესრულების % და საშუალო AI ქულა</div>
+  return page(`${PRODUCT_NAME} · თვის რეიტინგი ${r.year}-${r.month}`, `
+<div class="sub">${PRODUCT_NAME}</div><h1>თვის რეიტინგი</h1><div class="sub">${esc(kaMonth(r.month))} ${r.year} · შესრულების % და საშუალო AI ქულა</div>
 <h2>თანამშრომლები</h2>
 <div class="scroll"><table><thead><tr><th>#  თანამშრომელი</th><th>შესრულება</th><th>ვიზიტი / გეგმა</th><th>შესამოწმ.</th><th>AI ქულა</th></tr></thead><tbody>
 ${r.rows.map((x, i) => `<tr><td>${i + 1}. ${esc(x.name)}<div class="sub">${esc(x.route)}</div></td><td><b>${x.completionPct}%</b></td><td>${x.done} / ${x.planned}</td><td>${x.flagged}</td><td>${dash(x.avgScore)}</td></tr>`).join("")}

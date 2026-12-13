@@ -1,7 +1,7 @@
 import { Bot, InlineKeyboard, Keyboard, type Context } from "grammy";
 import { and, eq, sql } from "drizzle-orm";
 import crypto from "node:crypto";
-import { config } from "../config.ts";
+import { config, PRODUCT_NAME } from "../config.ts";
 import { db, schema } from "../db/index.ts";
 import { normalisePhone } from "../domain/shopKey.ts";
 import { isoWeekday } from "../domain/time.ts";
@@ -39,7 +39,7 @@ export function createBot(): Bot {
     if (person) {
       return ctx.reply(`გამარჯობა, ${person.fullName}! თქვენი მარშრუტი: ${person.routeCode}.\n\n/today — დღევანდელი ობიექტები`, { reply_markup: startKeyboard() });
     }
-    return ctx.reply("გამარჯობა! სისტემაში შესასვლელად გააზიარეთ თქვენი ტელეფონის ნომერი ქვემოთ მოცემული ღილაკით.", {
+    return ctx.reply(`გამარჯობა! ეს არის ${PRODUCT_NAME} — ვიზიტების აღრიცხვა. სისტემაში შესასვლელად გააზიარეთ თქვენი ტელეფონის ნომერი ქვემოთ მოცემული ღილაკით.`, {
       reply_markup: new Keyboard().requestContact("📱 ნომრის გაზიარება").resized().oneTime(),
     });
   });
@@ -154,11 +154,15 @@ export function createBot(): Bot {
 
 /** One-time bot profile setup (commands list + menu button that opens the Mini App). */
 export async function configureBot(bot: Bot): Promise<void> {
+  // Display name + description (the @username itself is chosen in @BotFather).
+  await bot.api.setMyName(PRODUCT_NAME).catch((e) => console.warn("[bot] setMyName:", e.message));
+  await bot.api.setMyShortDescription(`${PRODUCT_NAME} — მერჩანდაიზერების ვიზიტების აღრიცხვა`).catch(() => {});
+  await bot.api.setMyDescription(`${PRODUCT_NAME}: დღის მარშრუტი, ვიზიტის დაფიქსირება ფოტოთი და მდებარეობით, საღამოს რეპორტი.\n\nდასაწყებად დააჭირეთ „Start“-ს.`).catch(() => {});
   await bot.api.setMyCommands([
     { command: "start", description: "დაწყება / რეგისტრაცია" },
     { command: "today", description: "დღევანდელი ობიექტები" },
   ]);
   if (config.publicBaseUrl) {
-    await bot.api.setChatMenuButton({ menu_button: { type: "web_app", text: "ვიზიტი", web_app: { url: miniAppUrl() } } });
+    await bot.api.setChatMenuButton({ menu_button: { type: "web_app", text: PRODUCT_NAME, web_app: { url: miniAppUrl() } } });
   }
 }

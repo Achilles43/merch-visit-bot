@@ -1,4 +1,4 @@
-# Merchandiser Visit Tracker — demo / pilot
+# CheckShelf — merchandiser visit tracker (demo / pilot)
 
 Telegram bot + Mini App that proves the full loop on one route:
 
@@ -41,7 +41,7 @@ Copy `.env.example` → `.env`.
 | `REPORT_CHAT_IDS` | Comma-separated chat ids that receive the evening / monthly report. Use `/chatid` in a chat to get its id. |
 | `PORT`, `TZ_NAME`, `AI_CONCURRENCY`, `DEV_AUTH_BYPASS` | Optional. |
 
-**`MULTI_DAY_MODE`** — how a stop with days like `5,1` is planned:
+**`MULTI_DAY_MODE`** — how a stop with days like `5,1` is planned. **Client confirmed `both`** (2 visits a week); `either` stays available as a switch:
 - `both`: the shop is required on Monday **and** Friday.
 - `either`: one visit a week is enough. The shop is offered on every listed day (marked optional) and only becomes "missed" if it is still unvisited on the last listed day.
 
@@ -85,7 +85,8 @@ npm run import:routes -- ./routes.xlsx
 - Shop key = normalised `chain + shop name + address` (trim, collapse spaces, strip `\xa0`, lowercase). One shop can sit on many routes/days.
 - Store format heuristic (`large` / `small`) is applied on creation only; edits made in the admin page survive re-imports.
 - **Idempotent**: a newer export updates routes, adds shops, deactivates shops/stops that disappeared. Nothing is deleted, visit history stays.
-- Prints a summary: rows read, rows skipped by reason, shops created/updated, route stops per weekday. Expected for the real file: ~3,170 valid rows, 41 route codes, ~2,870 unique shops.
+- Prints a summary: rows read, rows skipped by reason, shops created/updated, route stops per weekday.
+- **Warns** about any route with more than 35 stops on one weekday — the client confirmed no real route is that long, so it points at errors in the file. Expected for the real file: ~3,170 valid rows, 41 route codes, ~2,870 unique shops.
 
 On the first run, if `data/people.csv` does not exist, a placeholder is written (one fake person per route code) and imported. Replace it with the real list and run:
 
@@ -93,12 +94,13 @@ On the first run, if `data/people.csv` does not exist, a placeholder is written 
 npm run import:people -- data/people.csv
 ```
 
-Format: `route_code,full_name,phone,role,supervisor_name` (`role` = `merchandiser` | `preseller`). People are matched by phone; people missing from a new file are deactivated.
+Format: `route_code,full_name,phone,role,supervisor_name` (`role` = `merchandiser` | `preseller`). If `role` is empty it is derived from the route code: codes containing `MARLIN` are merchandiser routes, all others pre-seller routes. People are matched by phone; people missing from a new file are deactivated.
 
 Both files can also be re-uploaded from the admin page.
 
 ## Demo walkthrough (on your phone)
 
+0. Create the bot in **@BotFather** → `/newbot` → name `CheckShelf`, username `CheckShelfBot` (or `CheckShelf_ge_bot` if taken). On boot the service sets the display name, description and menu button itself.
 1. Open the bot → `/admin <ADMIN_PASSWORD>` (the message is deleted right away). This unlocks the test commands for your account.
 2. `/demo 121 ვარკეთილი 1` → you are now that route's merchandiser. `/demo` alone lists route codes.
 3. `/test_morning` → the morning list + **ვიზიტის დაწყება** button. On a weekend it uses Monday's stops; `/test_morning 3` forces Wednesday's.

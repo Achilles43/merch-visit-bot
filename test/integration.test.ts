@@ -80,6 +80,7 @@ d("visit loop (integration)", () => {
     expect(first.routeCodes).toContain("005-MARLIN-დუშეთი");
     // the same shop on two routes → one shop row
     expect(first.uniqueShops).toBeLessThan(first.parse.rowsValid);
+    expect(first.overloaded).toEqual([]);
 
     const second = await m.routes.importRoutes(file);
     expect(second.shopsCreated).toBe(0);
@@ -91,6 +92,9 @@ d("visit loop (integration)", () => {
 
     const ppl = await m.people.importPeople(m.people.placeholderPeopleCsv(first.routeCodes));
     expect(ppl.created).toBe(first.routeCodes.length);
+    const roles = await m.pool.query("select route_code, role from people order by route_code");
+    expect(roles.rows.find((r) => r.route_code.includes("MARLIN")).role).toBe("merchandiser");
+    expect(roles.rows.find((r) => r.route_code === ROUTE).role).toBe("preseller");
   });
 
   it("runs check-in → check-out → verdict → report with all rules", async () => {

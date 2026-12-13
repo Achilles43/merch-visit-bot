@@ -14,7 +14,12 @@ export interface ImportSummary {
   stopsActive: number;
   stopsDeactivated: number;
   stopsPerWeekday: Record<number, number>;
+  /** Routes with more stops on one weekday than is realistic — likely errors in the file. */
+  overloaded: Array<{ routeCode: string; weekday: number; stops: number }>;
 }
+
+/** Client confirmed no route has this many stops per day; more means the export has errors. */
+export const MAX_STOPS_PER_DAY = 35;
 
 const chunk = <T>(arr: T[], n: number): T[][] => Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, (i + 1) * n));
 
@@ -83,7 +88,18 @@ export async function importRoutes(input: string | Buffer): Promise<ImportSummar
     const stopsPerWeekday: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
     for (const d of desired.values()) stopsPerWeekday[d.weekday] = (stopsPerWeekday[d.weekday] ?? 0) + 1;
 
+    const perRouteDay = new Map<string, number>();
+    for (const d of desired.values()) {
+      const k = `${d.routeCode}\u0000${d.weekday}`;
+      perRouteDay.set(k, (perRouteDay.get(k) ?? 0) + 1);
+    }
+    const overloaded = [...perRouteDay.entries()]
+      .filter(([, n]) => n > MAX_STOPS_PER_DAY)
+      .map(([k, stops]) => { const [routeCode, wd] = k.split("\u0000"); return { routeCode: routeCode!, weekday: Number(wd), stops }; })
+      .sort((a, b) => b.stops - a.stops);
+
     return {
+      overloaded,
       parse: stats,
       routeCodes: [...new Set(rows.map((r) => r.routeCode))].sort((a, b) => a.localeCompare(b, "ka")),
       uniqueShops: wanted.size,
@@ -122,6 +138,12 @@ export function formatSummary(s: ImportSummary): string {
     `Route stops active: ${s.stopsActive}   (deactivated: ${s.stopsDeactivated})`,
     "Route stops per weekday:",
     ...["Mon", "Tue", "Wed", "Thu", "Fri"].map((d, i) => `   · ${d}: ${s.stopsPerWeekday[i + 1] ?? 0}`),
+    ...(s.overloaded.length
+      ? [
+          `⚠ WARNING: ${s.overloaded.length} route/day combination(s) have more than ${MAX_STOPS_PER_DAY} stops — check the file:`,
+          ...s.overloaded.map((o) => `   · ${o.routeCode} — ${["", "Mon", "Tue", "Wed", "Thu", "Fri"][o.weekday]}: ${o.stops} stops`),
+        ]
+      : []),
     "─────────────────────────────────────────────",
   ];
   return lines.join("\n");

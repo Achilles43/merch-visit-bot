@@ -11,6 +11,9 @@ if (multiDay !== "both" && multiDay !== "either") {
   throw new Error(`MULTI_DAY_MODE must be "both" or "either", got "${multiDay}"`);
 }
 
+/** Product name shown to users (bot, Mini App, admin, reports). */
+export const PRODUCT_NAME = "CheckShelf";
+
 export const config = {
   env: process.env.NODE_ENV ?? "development",
   port: Number(process.env.PORT ?? 3000),
