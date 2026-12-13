@@ -18,6 +18,10 @@ describe("junk-row skipping", () => {
     expect(classifyRow({ ...base, routeCode: "ჯამი" })).toEqual({ ok: false, reason: "total_row" });
     expect(classifyRow({ ...base, routeCode: " ჯამი " })).toEqual({ ok: false, reason: "total_row" });
   });
+  it("skips totals rows labelled სულ (seen in the real file, with no shop/day)", () => {
+    expect(classifyRow({ routeCode: "სულ", chain: null, shopName: null, address: null, amount: 244, day: null }))
+      .toEqual({ ok: false, reason: "total_row" });
+  });
   it("skips rows with only a number in თანხა", () => {
     expect(classifyRow({ routeCode: null, chain: "", shopName: undefined, address: "", amount: 4512.3, day: null }))
       .toEqual({ ok: false, reason: "amount_only" });
