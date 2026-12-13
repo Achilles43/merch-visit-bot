@@ -94,9 +94,11 @@ export function createBot(): Bot {
 
   bot.command("demo", async (ctx) => {
     if (!(await adminOnly(ctx))) return;
-    const code = arg(ctx);
+    // Accept the code with or without quotes, and with any spacing.
+    const code = arg(ctx).replace(/^["'„“«]+|["'”»]+$/g, "").replace(/\s+/g, " ").trim();
     const routes = (await db.selectDistinct({ c: schema.routeStops.routeCode }).from(schema.routeStops).where(eq(schema.routeStops.active, true))).map((r) => r.c).sort((a, b) => a.localeCompare(b, "ka"));
-    const match = routes.find((r) => r === code) ?? routes.find((r) => r.toLowerCase() === code.toLowerCase());
+    const loose = (r: string) => r.replace(/\s+/g, " ").trim().toLowerCase();
+    const match = routes.find((r) => r === code) ?? routes.find((r) => loose(r) === loose(code));
     if (!code || !match) {
       const list = routes.slice(0, 60).map((r) => `• <code>${esc(r)}</code>`).join("\n");
       return ctx.reply(`${code ? "მარშრუტი ვერ მოიძებნა.\n\n" : ""}გამოყენება: <code>/demo 121 ვარკეთილი 1</code>\n\nმარშრუტები:\n${list || "— (ჯერ იმპორტი არ გაკეთებულა)"}`, { parse_mode: "HTML" });
