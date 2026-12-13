@@ -22,6 +22,7 @@ const SHEETS: SheetSpec[] = [
 export async function buildFixture(file: string): Promise<void> {
   const wb = new ExcelJS.Workbook();
   let n = 0;
+  let shared: [string, string, string] | null = null;
   for (const spec of SHEETS) {
     const ws = wb.addWorksheet(spec.name);
     ws.addRow(HEADER);
@@ -36,6 +37,7 @@ export async function buildFixture(file: string): Promise<void> {
       sum += amount;
       const day = DAYS[n % DAYS.length]!;
       // Sprinkle the real-world mess: nbsp, double spaces, days as numbers vs strings.
+      if (!shared && chain !== "მაღაზია") shared = [chain, name, street];
       const messyName = n % 7 === 0 ? name.replace(" ", "  ") : name;
       ws.addRow([route, chain, messyName, n % 5 === 0 ? ` ${street} ` : street, amount, n % 9 === 0 ? String(day) : day]);
       if (i % 13 === 12) ws.addRow([null, null, null, null, sum]); // amount-only junk row
@@ -44,7 +46,9 @@ export async function buildFixture(file: string): Promise<void> {
     ws.addRow([]);
   }
   // The same shop served by two routes on different days → one shop, many stops.
-  wb.getWorksheet("122 ვარკეთილი 2")!.addRow(["122 ვარკეთილი 2", "მაგნიტი", "მაგნიტი ფილიალი 4 (ვარკეთილის III მასივი 14)", "ვარკეთილის III მასივი 14", 300, 3]);
+  // Written with different spacing/case on purpose: the shop key must still match.
+  const [chain, name, street] = shared!;
+  wb.getWorksheet("122 ვარკეთილი 2")!.addRow(["122 ვარკეთილი 2", ` ${chain}`, name.replace(" ", "\u00a0\u00a0").toUpperCase(), `${street}  `, 300, 3]);
   await wb.xlsx.writeFile(file);
 }
 
