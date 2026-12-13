@@ -77,7 +77,17 @@ export const photos = pgTable("photos", {
   s3Key: text("s3_key").notNull(),
   thumbKey: text("thumb_key").notNull(),
   phash: text("phash").notNull(), // 64-bit dHash, 16 hex chars
+  /** Best estimate of when the shot was taken: EXIF → file time → server arrival. */
   takenAt: timestamp("taken_at", { withTimezone: true }).notNull(),
+  // The four raw timestamps behind every photo (phone clock unless noted):
+  /** EXIF DateTimeOriginal written by the camera, if the phone added one. */
+  exifTakenAt: timestamp("exif_taken_at", { withTimezone: true }),
+  /** File lastModified: when the camera app wrote the file. */
+  fileModifiedAt: timestamp("file_modified_at", { withTimezone: true }),
+  /** When the Mini App received the file from the camera. */
+  attachedAt: timestamp("attached_at", { withTimezone: true }),
+  /** When the server received the upload (server clock). */
+  receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
   kind: text("kind", { enum: ["before", "after", "extra"] }).notNull(),
   duplicateOfPhotoId: integer("duplicate_of_photo_id"),
   aiResult: jsonb("ai_result").$type<Record<string, unknown>>(),

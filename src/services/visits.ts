@@ -1,4 +1,5 @@
 import { and, desc, eq, isNotNull, lt, ne, sql } from "drizzle-orm";
+import { checkStale, photoTimes, type PhotoMeta } from "../domain/photoTimes.ts";
 import Anthropic from "@anthropic-ai/sdk";
 import { aiEnabled, analyseShelf, screenPhoto } from "../ai/index.ts";
 import { RetryQueue } from "../ai/queue.ts";
@@ -22,7 +23,10 @@ export class VisitError extends Error {
 }
 
 export interface Fix { lat: number; lng: number; accuracy: number | null }
-export interface IncomingPhoto { data: Buffer; kind: "before" | "after" | "extra"; capturedAt: Date | null }
+export interface IncomingPhoto { data: Buffer; kind: "before" | "after" | "extra"; meta: PhotoMeta }
+
+/** Max photos at check-out: 1 required "after" + up to 8 extra. */
+export const MAX_EXTRA_PHOTOS = 8;
 
 const uniq = (a: string[]) => [...new Set(a)];
 
@@ -42,15 +46,18 @@ async function savePhoto(visitId: number, date: string, p: IncomingPhoto) {
   const match = dup.rows[0] && dup.rows[0].d <= config.rules.phashMaxDistance ? dup.rows[0] : null;
   const [row] = await db.insert(schema.photos).values({
     visitId, s3Key: processed.s3Key, thumbKey: processed.thumbKey, phash: processed.phash,
-    takenAt: p.capturedAt ?? new Date(), kind: p.kind, duplicateOfPhotoId: match?.id ?? null,
+    ...photoTimes(p.meta, new Date()), kind: p.kind, duplicateOfPhotoId: match?.id ?? null,
   }).returning();
   return { photo: row!, duplicate: match };
 }
 
-function staleFlag(p: IncomingPhoto, now: Date): boolean {
-  // The Mini App already rejects gallery files (> 2 min old). Server-side safety net with
-  // generous slack for slow uploads on mobile data.
-  return p.capturedAt !== null && now.getTime() - p.capturedAt.getTime() > (config.rules.photoMaxAgeSec + 480) * 1000;
+/** Old-photo rule (see domain/photoTimes.ts). Records the worst age seen for the reviewer. */
+function applyStale(p: IncomingPhoto, flags: string[], details: Record<string, unknown>) {
+  const r = checkStale(p.meta, config.rules.photoMaxAgeSec);
+  if (!r.stale) return;
+  flags.push("stale_photo");
+  const prev = details.stale_photo as { ageSec: number } | undefined;
+  if (!prev || r.ageSec! > prev.ageSec) details.stale_photo = { kind: p.kind, ageSec: r.ageSec, source: r.source };
 }
 
 export async function getOpenVisit(personId: number): Promise<Visit | null> {
@@ -114,7 +121,7 @@ export async function checkIn(person: Person, input: { shopId?: number; other?: 
       details.impossible_travel = { previousVisitId: prev.id };
     }
   }
-  if (staleFlag(input.photo, now)) flags.push("stale_photo");
+  applyStale(input.photo, flags, details);
 
   const values = {
     personId: person.id, shopId, plannedDate: date, planned, checkInAt: now,
@@ -141,7 +148,7 @@ export async function checkOut(person: Person, visitId: number, input: { fix: Fi
   if (!visit || visit.personId !== person.id) throw new VisitError("not_found", "ვიზიტი ვერ მოიძებნა.", 404);
   if (visit.status !== "open" || !visit.checkInAt) throw new VisitError("not_open", "ვიზიტი უკვე დასრულებულია.", 409);
   if (!input.photos.some((p) => p.kind === "after")) throw new VisitError("no_photo", "საჭიროა მინიმუმ ერთი ფოტო ვიზიტის ბოლოს.");
-  if (input.photos.length > 6) throw new VisitError("too_many", "მაქსიმუმ 6 ფოტო.");
+  if (input.photos.length > 1 + MAX_EXTRA_PHOTOS) throw new VisitError("too_many", `მაქსიმუმ ${1 + MAX_EXTRA_PHOTOS} ფოტო.`);
 
   const now = new Date();
   const [shop] = await db.select().from(schema.shops).where(eq(schema.shops.id, visit.shopId));
@@ -149,7 +156,7 @@ export async function checkOut(person: Person, visitId: number, input: { fix: Fi
   const details = { ...visit.flagDetails };
 
   for (const p of input.photos) {
-    if (staleFlag(p, now)) flags.push("stale_photo");
+    applyStale(p, flags, details);
     const saved = await savePhoto(visit.id, visit.plannedDate, p);
     if (saved.duplicate && !details.duplicate_photo) {
       flags.push("duplicate_photo");

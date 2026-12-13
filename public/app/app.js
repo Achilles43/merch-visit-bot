@@ -67,9 +67,52 @@
     });
   }
 
-  /** Reject gallery uploads: a fresh camera shot has lastModified ≈ now. */
-  function isFresh(file) {
-    return Date.now() - file.lastModified <= photoMaxAgeSec * 1000;
+  /**
+   * EXIF DateTimeOriginal (tag 0x9003) from the original JPEG, as epoch ms in the phone's
+   * time zone, or null. Must run before compression: the canvas re-encode drops EXIF.
+   */
+  async function readExifTime(file) {
+    try {
+      const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+      if (v.getUint16(0) !== 0xffd8) return null;
+      let off = 2;
+      while (off + 4 < v.byteLength) {
+        const marker = v.getUint16(off), size = v.getUint16(off + 2);
+        if (marker === 0xffe1 && v.getUint32(off + 4) === 0x45786966) return parseTiff(v, off + 10);
+        if ((marker & 0xff00) !== 0xff00) return null;
+        off += 2 + size;
+      }
+    } catch (_) { /* unreadable → no EXIF */ }
+    return null;
+  }
+  function parseTiff(v, t) {
+    const le = v.getUint16(t) === 0x4949;
+    const u16 = (o) => v.getUint16(o, le), u32 = (o) => v.getUint32(o, le);
+    const find = (ifd, tag) => {
+      const n = u16(t + ifd);
+      for (let i = 0; i < n; i++) { const e = t + ifd + 2 + i * 12; if (u16(e) === tag) return e; }
+      return -1;
+    };
+    const ptr = find(u32(t + 4), 0x8769); // Exif sub-IFD
+    if (ptr < 0) return null;
+    const e = find(u32(ptr + 8), 0x9003);
+    if (e < 0) return null;
+    const at = t + u32(e + 8);
+    let str = "";
+    for (let i = 0; i < 19; i++) str += String.fromCharCode(v.getUint8(at + i));
+    const m = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})$/.exec(str);
+    if (!m) return null;
+    const ms = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+
+  /**
+   * Reject gallery uploads: a fresh camera shot is written seconds before the app gets it.
+   * EXIF is checked too, because a gallery copy can carry a fresh file time.
+   */
+  function photoAgeSec(meta) {
+    const ages = [meta.file, meta.exif].filter((t) => t != null).map((t) => (meta.attached - t) / 1000);
+    return ages.length ? Math.max(...ages) : 0;
   }
 
   /** Downscale to ~1600px JPEG before upload (mobile data). Falls back to the original file. */
@@ -86,7 +129,7 @@
     } catch (_) { return file; }
   }
 
-  /** Opens the camera and resolves with { blob, url, capturedAt } or null when rejected/cancelled. */
+  /** Opens the camera and resolves with { blob, url, meta } or null when rejected/cancelled. */
   function takePhoto() {
     return new Promise((resolve) => {
       const input = document.createElement("input");
@@ -98,13 +141,15 @@
         const file = input.files && input.files[0];
         input.remove();
         if (!file) return resolve(null);
-        if (!isFresh(file)) {
+        // Four timestamps: exif + file (camera), attached (app, now); the server adds arrival.
+        const meta = { exif: await readExifTime(file), file: file.lastModified || null, attached: Date.now() };
+        if (photoAgeSec(meta) > photoMaxAgeSec) {
           haptic("error");
           toast("ეს ფოტო გალერეიდანაა ან ძველია. გადაიღეთ ახალი ფოტო კამერით.");
           return resolve(null);
         }
         const blob = await compress(file);
-        resolve({ blob, url: URL.createObjectURL(blob), capturedAt: file.lastModified });
+        resolve({ blob, url: URL.createObjectURL(blob), meta });
       }, { once: true });
       input.addEventListener("cancel", () => { input.remove(); resolve(null); }, { once: true });
       input.click();
@@ -235,7 +280,7 @@
         else fd.append("shopId", shop.shopId);
         fd.append("lat", fix.lat); fd.append("lng", fix.lng);
         if (fix.accuracy != null) fd.append("accuracy", fix.accuracy);
-        fd.append("capturedAt", photo.capturedAt);
+        fd.append("meta", JSON.stringify(photo.meta));
         fd.append("photo", photo.blob, "before.jpg"); // files last: fields must precede them
         const { visit } = await api("/api/checkin", { method: "POST", body: fd });
         haptic("success");
@@ -250,7 +295,7 @@
 
   function activeScreen(visit, shopHint) {
     const shop = shopHint || (me.plan.find((p) => p.shopId === visit.shopId) || { name: "ობიექტი", chain: "", address: "" });
-    const photos = []; // { blob, url, capturedAt }, first one is the required "after" photo
+    const photos = []; // { blob, url, meta }, first one is the required "after" photo
     const max = 1 + me.rules.maxExtraPhotos;
     let busy = false;
     render(`
@@ -292,7 +337,7 @@
         const fd = new FormData();
         fd.append("lat", fix.lat); fd.append("lng", fix.lng);
         if (fix.accuracy != null) fd.append("accuracy", fix.accuracy);
-        fd.append("capturedAt", JSON.stringify(photos.map((p) => p.capturedAt)));
+        fd.append("meta", JSON.stringify(photos.map((p) => p.meta)));
         photos.forEach((p, i) => fd.append(i === 0 ? "after" : "extra", p.blob, `${i}.jpg`));
         const res = await api(`/api/visits/${visit.id}/checkout`, { method: "POST", body: fd });
         resultScreen(res.visit, shop, res.aiPending);

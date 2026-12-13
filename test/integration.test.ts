@@ -13,6 +13,9 @@ const url = process.env.TEST_DATABASE_URL;
 const d = url ? describe : describe.skip;
 
 /** Synthetic "photo": a seeded 12x9 grid of random grey blocks, so different seeds look different. */
+/** Photo meta for a fresh camera shot: written 3 s before the app received it. */
+const fresh = () => ({ exif: Date.now() - 3000, file: Date.now() - 3000, attached: Date.now() });
+
 async function photo(seed: number): Promise<Buffer> {
   let x = (seed * 2654435761) >>> 0;
   const rnd = () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32);
@@ -113,41 +116,52 @@ d("visit loop (integration)", () => {
 
     // shop outside the plan is refused
     const [foreign] = await db.select().from(schema.shops).where(eq(schema.shops.cityOrRegion, "თელავი")).limit(1);
-    await expect(m.visits.checkIn(person!, { shopId: foreign!.id, fix, photo: { data: await photo(1), kind: "before", capturedAt: new Date() } }))
+    await expect(m.visits.checkIn(person!, { shopId: foreign!.id, fix, photo: { data: await photo(1), kind: "before", meta: fresh() } }))
       .rejects.toMatchObject({ code: "not_in_plan" });
 
     // Visit A: 25 minutes, clean → verified; pin starts learning
-    let v = await m.visits.checkIn(person!, { shopId: a!.shopId, fix, photo: { data: await photo(1), kind: "before", capturedAt: new Date() } });
+    let v = await m.visits.checkIn(person!, { shopId: a!.shopId, fix, photo: { data: await photo(1), kind: "before", meta: fresh() } });
     expect(v.status).toBe("open");
     expect(v.flags).toEqual([]);
-    await expect(m.visits.checkIn(person!, { shopId: b!.shopId, fix, photo: { data: await photo(9), kind: "before", capturedAt: new Date() } }))
+    await expect(m.visits.checkIn(person!, { shopId: b!.shopId, fix, photo: { data: await photo(9), kind: "before", meta: fresh() } }))
       .rejects.toMatchObject({ code: "open_visit" });
     at("2026-12-14T05:25:00Z");
-    v = await m.visits.checkOut(person!, v.id, { fix, photos: [{ data: await photo(2), kind: "after", capturedAt: new Date() }] });
+    v = await m.visits.checkOut(person!, v.id, { fix, photos: [{ data: await photo(2), kind: "after", meta: fresh() }] });
     expect(v.status).toBe("verified");
     expect((await db.select().from(schema.shops).where(eq(schema.shops.id, a!.shopId)))[0]!.locationStatus).toBe("learning");
 
     // Visit B: 3 minutes + reused photo + 250 km away 5 min later → three flags
     at("2026-12-14T05:30:00Z");
-    v = await m.visits.checkIn(person!, { shopId: b!.shopId, fix: { lat: 41.6168, lng: 41.6367, accuracy: 10 }, photo: { data: await photo(3), kind: "before", capturedAt: new Date() } });
+    v = await m.visits.checkIn(person!, { shopId: b!.shopId, fix: { lat: 41.6168, lng: 41.6367, accuracy: 10 }, photo: { data: await photo(3), kind: "before", meta: fresh() } });
     expect(v.flags).toContain("impossible_travel");
     at("2026-12-14T05:33:00Z");
     const reused = await sharp(await photo(2)).resize(500).jpeg({ quality: 50 }).toBuffer();
-    v = await m.visits.checkOut(person!, v.id, { fix, photos: [{ data: reused, kind: "after", capturedAt: new Date() }] });
+    v = await m.visits.checkOut(person!, v.id, { fix, photos: [{ data: reused, kind: "after", meta: fresh() }] });
     expect(v.status).toBe("flagged");
     expect(v.flags).toEqual(expect.arrayContaining(["impossible_travel", "too_short", "duplicate_photo"]));
     expect(v.flagDetails.duplicate_photo).toMatchObject({ matchedVisitId: expect.any(Number) });
 
     // Off-route fallback → flagged
     at("2026-12-14T09:00:00Z");
-    v = await m.visits.checkIn(person!, { other: { name: "ახალი მაღაზია", address: "უცნობი ქ. 1" }, fix, photo: { data: await photo(4), kind: "before", capturedAt: new Date() } });
+    v = await m.visits.checkIn(person!, { other: { name: "ახალი მაღაზია", address: "უცნობი ქ. 1" }, fix, photo: { data: await photo(4), kind: "before", meta: fresh() } });
     expect(v.flags).toContain("off_route");
     at("2026-12-14T09:30:00Z");
-    await m.visits.checkOut(person!, v.id, { fix, photos: [{ data: await photo(5), kind: "after", capturedAt: new Date() }, { data: await photo(6), kind: "extra", capturedAt: new Date() }] });
+    // The extra photo is a gallery copy: fresh file time, but EXIF says it was shot a day ago.
+    const old = { exif: Date.now() - 86_400_000, file: Date.now() - 2000, attached: Date.now() };
+    v = await m.visits.checkOut(person!, v.id, { fix, photos: [{ data: await photo(5), kind: "after", meta: fresh() }, { data: await photo(6), kind: "extra", meta: old }] });
+    expect(v.flags).toContain("stale_photo");
+    expect(v.flagDetails.stale_photo).toMatchObject({ kind: "extra", source: "exif", ageSec: 86_400 });
+    const stored = await m.db.select().from(m.schema.photos).where(m.drizzle.eq(m.schema.photos.visitId, v.id));
+    const extra = stored.find((p) => p.kind === "extra")!;
+    expect(extra.exifTakenAt!.getTime()).toBe(old.exif);
+    expect(extra.fileModifiedAt!.getTime()).toBe(old.file);
+    expect(extra.attachedAt!.getTime()).toBe(old.attached);
+    expect(extra.receivedAt).toBeInstanceOf(Date);
+    expect(extra.takenAt.getTime()).toBe(old.exif);
 
     // Visit C left open → closed as no_checkout by the evening job
     at("2026-12-14T10:00:00Z");
-    await m.visits.checkIn(person!, { shopId: c!.shopId, fix, photo: { data: await photo(7), kind: "before", capturedAt: new Date() } });
+    await m.visits.checkIn(person!, { shopId: c!.shopId, fix, photo: { data: await photo(7), kind: "before", meta: fresh() } });
 
     at("2026-12-14T16:00:00Z"); // 20:00 Tbilisi
     const report = await m.reports.sendDailyReport("2026-12-14", ["999"]);
@@ -177,9 +191,9 @@ d("visit loop (integration)", () => {
     const visit = async (date: string, f: typeof fix) => {
       await db.insert(schema.dailyPlans).values({ date, personId: person!.id, shopId: shop!.id }).onConflictDoNothing();
       at(`${date}T06:00:00Z`);
-      const v = await m.visits.checkIn(person!, { shopId: shop!.id, fix: f, photo: { data: await photo(seed++), kind: "before", capturedAt: new Date() } });
+      const v = await m.visits.checkIn(person!, { shopId: shop!.id, fix: f, photo: { data: await photo(seed++), kind: "before", meta: fresh() } });
       at(`${date}T06:30:00Z`);
-      return m.visits.checkOut(person!, v.id, { fix: f, photos: [{ data: await photo(seed++), kind: "after", capturedAt: new Date() }] });
+      return m.visits.checkOut(person!, v.id, { fix: f, photos: [{ data: await photo(seed++), kind: "after", meta: fresh() }] });
     };
     const near = (dm: number) => ({ lat: 41.75 + dm / 111195, lng: 44.75, accuracy: 10 });
     expect((await visit("2026-12-15", near(0))).status).toBe("verified");

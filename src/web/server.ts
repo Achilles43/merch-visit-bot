@@ -16,7 +16,8 @@ import { formatPeopleSummary, importPeople, placeholderPeopleCsv } from "../impo
 import { formatSummary, importRoutes } from "../importer/routes.ts";
 import { getPlan, today } from "../services/plans.ts";
 import { buildDailyReport, buildMonthlyReport, renderDailyHtml, renderMonthlyHtml } from "../services/reports.ts";
-import { checkIn, checkOut, getOpenVisit, VisitError, type IncomingPhoto } from "../services/visits.ts";
+import { checkIn, checkOut, getOpenVisit, MAX_EXTRA_PHOTOS, VisitError, type IncomingPhoto } from "../services/visits.ts";
+import { parsePhotoMeta } from "../domain/photoTimes.ts";
 import { mediaUrl, sign, storage, usingS3, verifySignature } from "../storage/index.ts";
 import { validateInitData } from "./telegramAuth.ts";
 
@@ -43,7 +44,7 @@ const validSession = (v: string | undefined) => {
 export async function buildServer() {
   const app = Fastify({ logger: { level: "warn" }, trustProxy: true, bodyLimit: 2 * 1024 * 1024 });
   await app.register(cookie);
-  await app.register(multipart, { limits: { fileSize: 15 * 1024 * 1024, files: 8, fields: 20 } });
+  await app.register(multipart, { limits: { fileSize: 15 * 1024 * 1024, files: 1 + MAX_EXTRA_PHOTOS, fields: 20 } });
   await app.register(fastifyStatic, { root: publicDir, index: ["index.html"], redirect: true, cacheControl: false });
 
   app.get("/health", async () => ({ ok: true }));
@@ -92,9 +93,10 @@ export async function buildServer() {
     const accuracy = f.accuracy ? Number(f.accuracy) : null;
     return { lat, lng, accuracy: accuracy !== null && Number.isFinite(accuracy) ? accuracy : null };
   };
-  const captured = (v: string | undefined) => {
-    const n = Number(v);
-    return v && Number.isFinite(n) && n > 0 ? new Date(n) : null;
+  /** Parse a JSON form field; a bare number string parses to a number. Undefined if absent/bad. */
+  const jsonField = (v: string | undefined): unknown => {
+    if (v === undefined || v === "") return undefined;
+    try { return JSON.parse(v); } catch { return undefined; }
   };
 
   const visitView = (v: typeof schema.visits.$inferSelect) => ({
@@ -113,7 +115,7 @@ export async function buildServer() {
       person: { name: person.fullName, routeCode: person.routeCode },
       date, serverNow: Date.now(), plan,
       open: open ? visitView(open) : null,
-      rules: { photoMaxAgeSec: config.rules.photoMaxAgeSec, maxExtraPhotos: 5 },
+      rules: { photoMaxAgeSec: config.rules.photoMaxAgeSec, maxExtraPhotos: MAX_EXTRA_PHOTOS },
     };
   });
 
@@ -127,7 +129,7 @@ export async function buildServer() {
       shopId: fields.shopId ? Number(fields.shopId) : undefined,
       other: fields.otherName ? { name: fields.otherName, address: fields.otherAddress ?? "" } : undefined,
       fix: parseFix(fields),
-      photo: { data: photo.data, kind: "before", capturedAt: captured(fields.capturedAt) },
+      photo: { data: photo.data, kind: "before", meta: parsePhotoMeta(jsonField(fields.meta) ?? fields.capturedAt) },
     });
     return { visit: visitView(visit) };
   });
@@ -136,10 +138,11 @@ export async function buildServer() {
     const person = await requirePerson(req, reply);
     if (!person) return;
     const { fields, files } = await readForm(req);
-    const times: string[] = JSON.parse(fields.capturedAt ?? "[]");
+    const metas = jsonField(fields.meta) ?? jsonField(fields.capturedAt);
+    const list = Array.isArray(metas) ? metas : [];
     const photos: IncomingPhoto[] = files
       .filter((f) => f.field === "after" || f.field === "extra")
-      .map((f, i) => ({ data: f.data, kind: f.field as "after" | "extra", capturedAt: captured(String(times[i] ?? "")) }));
+      .map((f, i) => ({ data: f.data, kind: f.field as "after" | "extra", meta: parsePhotoMeta(list[i]) }));
     const visit = await checkOut(person, Number(req.params.id), { fix: parseFix(fields), photos });
     return { visit: visitView(visit), aiPending: visit.aiStatus === "pending" };
   });
