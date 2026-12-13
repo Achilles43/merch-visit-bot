@@ -26,7 +26,7 @@ if (bot) {
 
 await app.listen({ port: config.port, host: "0.0.0.0" });
 console.log(`[web] listening on :${config.port}  base=${config.publicBaseUrl || "(PUBLIC_BASE_URL not set)"}`);
-console.log(`[cfg] bot=${bot ? (useWebhook ? "webhook" : "polling") : "DISABLED (no TELEGRAM_BOT_TOKEN)"} ai=${aiEnabled ? "on" : "OFF (no ANTHROPIC_API_KEY)"} storage=${usingS3 ? "s3" : "local disk"} multi_day=${config.multiDayMode}`);
+console.log(`[cfg] bot=${bot ? (useWebhook ? "webhook" : "polling") : "DISABLED (no TELEGRAM_BOT_TOKEN)"} ai=${aiEnabled ? "on" : `OFF (${process.env.AI_ENABLED?.trim().toLowerCase() === "false" ? "AI_ENABLED=false" : "no ANTHROPIC_API_KEY"})`} storage=${usingS3 ? "s3" : "local disk"} multi_day=${config.multiDayMode}`);
 if (!config.adminPassword) console.warn("[cfg] ADMIN_PASSWORD is empty — admin page and /admin are disabled.");
 
 if (bot) {
@@ -34,7 +34,8 @@ if (bot) {
     await configureBot(bot);
     if (useWebhook) {
       await bot.api.setWebhook(`${config.publicBaseUrl}/telegram/webhook`, { secret_token: webhookSecret, allowed_updates: ["message", "callback_query"] });
-      console.log("[bot] webhook set");
+      const me = await bot.api.getMe();
+      console.log(`[bot] webhook set for @${me.username} → https://t.me/${me.username}`);
     } else {
       await bot.api.deleteWebhook();
       void bot.start({ onStart: (me) => console.log(`[bot] polling as @${me.username}`) });
