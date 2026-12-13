@@ -1,0 +1,46 @@
+{
+  "name": "merch-visit-bot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Merchandiser visit tracker — Telegram bot + Mini App (demo / pilot)",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "import:routes": "tsx src/importer/cli.ts routes",
+    "import:people": "tsx src/importer/cli.ts people",
+    "fixture:routes": "tsx scripts/make-fixture.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/static": "^11.0.0",
+    "csv-parse": "^7.0.3",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.45.4",
+    "exceljs": "^4.4.0",
+    "fastify": "^5.12.9",
+    "grammy": "^1.48.0",
+    "node-cron": "^4.6.0",
+    "pg": "^8.23.1",
+    "sharp": "^0.35.6",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
