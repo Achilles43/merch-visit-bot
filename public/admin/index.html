@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ka">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ვიზიტების ადმინისტრირება</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <div id="login" hidden>
+    <form id="login-form" class="card">
+      <h1>ვიზიტების ადმინისტრირება</h1>
+      <label for="pw">პაროლი</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <button class="btn" type="submit">შესვლა</button>
+      <p class="err" id="login-err" role="alert"></p>
+    </form>
+  </div>
+  <div id="shell" hidden>
+    <header>
+      <strong>ვიზიტები</strong>
+      <nav id="tabs" aria-label="სექციები">
+        <button data-tab="today" class="on">დღეს</button>
+        <button data-tab="shops">ობიექტები</button>
+        <button data-tab="pins">პინები</button>
+        <button data-tab="people">თანამშრომლები</button>
+        <button data-tab="data">იმპორტი / ექსპორტი</button>
+      </nav>
+      <button id="logout" class="linkbtn">გასვლა</button>
+    </header>
+    <main id="view"></main>
+  </div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
