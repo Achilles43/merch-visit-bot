@@ -157,9 +157,19 @@ export function createBot(): Bot {
 /** One-time bot profile setup (commands list + menu button that opens the Mini App). */
 export async function configureBot(bot: Bot): Promise<void> {
   // Display name + description (the @username itself is chosen in @BotFather).
-  await bot.api.setMyName(PRODUCT_NAME).catch((e) => console.warn("[bot] setMyName:", e.message));
-  await bot.api.setMyShortDescription(`${PRODUCT_NAME} — მერჩანდაიზერების ვიზიტების აღრიცხვა`).catch(() => {});
-  await bot.api.setMyDescription(`${PRODUCT_NAME}: დღის მარშრუტი, ვიზიტის დაფიქსირება ფოტოთი და მდებარეობით, საღამოს რეპორტი.\n\nდასაწყებად დააჭირეთ „Start“-ს.`).catch(() => {});
+  // Telegram rate-limits these hard (setMyName: a few per day), so only write when changed.
+  const shortDesc = `${PRODUCT_NAME} — მერჩანდაიზერების ვიზიტების აღრიცხვა`;
+  const desc = `${PRODUCT_NAME}: დღის მარშრუტი, ვიზიტის დაფიქსირება ფოტოთი და მდებარეობით, საღამოს რეპორტი.\n\nდასაწყებად დააჭირეთ „Start“-ს.`;
+  const ifChanged = async (label: string, current: () => Promise<string>, wanted: string, set: () => Promise<unknown>) => {
+    try {
+      if ((await current()) !== wanted) await set();
+    } catch (e) {
+      console.warn(`[bot] ${label}:`, e instanceof Error ? e.message : e);
+    }
+  };
+  await ifChanged("setMyName", async () => (await bot.api.getMyName()).name, PRODUCT_NAME, () => bot.api.setMyName(PRODUCT_NAME));
+  await ifChanged("setMyShortDescription", async () => (await bot.api.getMyShortDescription()).short_description, shortDesc, () => bot.api.setMyShortDescription(shortDesc));
+  await ifChanged("setMyDescription", async () => (await bot.api.getMyDescription()).description, desc, () => bot.api.setMyDescription(desc));
   await bot.api.setMyCommands([
     { command: "start", description: "დაწყება / რეგისტრაცია" },
     { command: "today", description: "დღევანდელი ობიექტები" },

@@ -6,4 +6,5 @@ RUN npm ci --omit=dev
 COPY . .
 EXPOSE 3000
 # Migrations run automatically on boot.
-CMD ["npm", "start"]
+# node directly (not npm) so SIGTERM reaches the app and shutdown is clean
+CMD ["node", "--import", "tsx", "src/index.ts"]
