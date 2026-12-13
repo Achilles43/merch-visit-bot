@@ -12,7 +12,7 @@ import { config } from "../config.ts";
 import { db, schema } from "../db/index.ts";
 import { flagLabel } from "../domain/rules.ts";
 import { localTime } from "../domain/time.ts";
-import { formatPeopleSummary, importPeople } from "../importer/people.ts";
+import { formatPeopleSummary, importPeople, placeholderPeopleCsv } from "../importer/people.ts";
 import { formatSummary, importRoutes } from "../importer/routes.ts";
 import { getPlan, today } from "../services/plans.ts";
 import { buildDailyReport, buildMonthlyReport, renderDailyHtml, renderMonthlyHtml } from "../services/reports.ts";
@@ -285,7 +285,14 @@ export async function buildServer() {
       if (!file) return reply.code(400).send({ message: "ფაილი არ არის არჩეული." });
       const data = await file.toBuffer();
       try {
-        if (req.params.kind === "routes") return { summary: formatSummary(await importRoutes(data)) };
+        if (req.params.kind === "routes") {
+          const summary = await importRoutes(data);
+          let text = formatSummary(summary);
+          // First import on a fresh database: create placeholder people so /demo works right away.
+          const [{ n } = { n: 0 }] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.people);
+          if (n === 0) text += "\n\nNo people yet → created placeholders (one per route code).\n" + formatPeopleSummary(await importPeople(placeholderPeopleCsv(summary.routeCodes)));
+          return { summary: text };
+        }
         if (req.params.kind === "people") return { summary: formatPeopleSummary(await importPeople(data.toString("utf8"))) };
       } catch (e) {
         return reply.code(400).send({ message: `იმპორტი ვერ შესრულდა: ${e instanceof Error ? e.message : e}` });
