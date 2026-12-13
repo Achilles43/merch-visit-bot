@@ -24,7 +24,7 @@ export interface ValidRouteRow {
 
 export type SkipReason =
   | "blank_row"
-  | "total_row" // route code is "ჯამი"
+  | "total_row" // route code is a totals label: "ჯამი" or "სულ"
   | "amount_only" // only a number in თანხა and nothing else
   | "empty_route_code"
   | "no_shop_name"
@@ -32,7 +32,8 @@ export type SkipReason =
 
 export type RowResult = { ok: true; row: ValidRouteRow } | { ok: false; reason: SkipReason };
 
-const TOTAL_MARKER = "ჯამი";
+/** Labels the client's export uses for totals rows (both mean "total"). */
+const TOTAL_MARKERS = new Set(["ჯამი", "სულ"]);
 
 export function classifyRow(raw: RawRouteRow): RowResult {
   const routeCode = cleanText(raw.routeCode);
@@ -43,7 +44,7 @@ export function classifyRow(raw: RawRouteRow): RowResult {
   const day = cleanText(raw.day);
 
   if (!routeCode && !chain && !shopName && !address && !amount && !day) return { ok: false, reason: "blank_row" };
-  if (routeCode.toLowerCase() === TOTAL_MARKER || chain.toLowerCase() === TOTAL_MARKER) return { ok: false, reason: "total_row" };
+  if (TOTAL_MARKERS.has(routeCode.toLowerCase()) || TOTAL_MARKERS.has(chain.toLowerCase())) return { ok: false, reason: "total_row" };
   if (!routeCode) {
     if (!chain && !shopName && !address && !day) return { ok: false, reason: "amount_only" };
     return { ok: false, reason: "empty_route_code" };

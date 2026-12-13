@@ -113,7 +113,7 @@ export async function importRoutes(input: string | Buffer): Promise<ImportSummar
 }
 
 const REASON_TEXT: Record<string, string> = {
-  total_row: "totals row (ჯამი)",
+  total_row: "totals row (ჯამი / სულ)",
   amount_only: "only a number in თანხა",
   empty_route_code: "empty route code",
   no_shop_name: "no shop name",
