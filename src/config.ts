@@ -26,6 +26,17 @@ export const config = {
   reportChatIds: list(process.env.REPORT_CHAT_IDS),
   tz: process.env.TZ_NAME ?? "Asia/Tbilisi",
   aiConcurrency: Number(process.env.AI_CONCURRENCY ?? 3),
+  /**
+   * Detailed shelf analysis (Sonnet, the expensive part): "all" visits, "off", or a percentage
+   * of visits picked at random, e.g. "20". Screening (Haiku, cheap) always runs when AI is on.
+   */
+  aiShelfPct: (() => {
+    const v = (process.env.AI_SHELF_ANALYSIS ?? "all").trim().toLowerCase();
+    if (v === "all") return 100;
+    if (v === "off") return 0;
+    const n = Number(v.replace("%", ""));
+    return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 100;
+  })(),
   devAuthBypass: process.env.DEV_AUTH_BYPASS === "1" && process.env.NODE_ENV !== "production",
   s3: {
     endpoint: process.env.S3_ENDPOINT ?? "",

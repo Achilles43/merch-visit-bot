@@ -39,6 +39,7 @@ Copy `.env.example` → `.env`.
 | `ADMIN_PASSWORD` | Admin page login and `/admin <password>` in the bot. |
 | `MULTI_DAY_MODE` | `both` (default) or `either` — see below. |
 | `REPORT_CHAT_IDS` | Comma-separated chat ids that receive the evening / monthly report. Use `/chatid` in a chat to get its id. |
+| `AI_SHELF_ANALYSIS` | `all` (default), `off`, or a percentage like `20`. Controls the detailed Sonnet shelf scoring — ~95% of the AI cost. Haiku screening always runs when a key is set. |
 | `PORT`, `TZ_NAME`, `AI_CONCURRENCY`, `DEV_AUTH_BYPASS` | Optional. |
 
 **`MULTI_DAY_MODE`** — how a stop with days like `5,1` is planned. **Client confirmed `both`** (2 visits a week); `either` stays available as a switch:

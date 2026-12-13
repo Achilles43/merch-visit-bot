@@ -197,9 +197,11 @@ export async function runAiForVisit(visitId: number): Promise<void> {
     }
     const [afterJpeg, beforeJpeg] = await Promise.all([storage.get(after.s3Key), before ? storage.get(before.s3Key) : null]);
 
+    // Deterministic per visit, so a retry makes the same choice.
+    const wantShelf = config.aiShelfPct >= 100 || (visitId * 2654435761 >>> 0) % 100 < config.aiShelfPct;
     const [screening, shelf] = await Promise.all([
       aiQueue.run(() => screenPhoto(visitId, afterJpeg), retryable),
-      aiQueue.run(() => analyseShelf(visitId, afterJpeg, beforeJpeg, shop!), retryable),
+      wantShelf ? aiQueue.run(() => analyseShelf(visitId, afterJpeg, beforeJpeg, shop!), retryable) : Promise.resolve(null),
     ]);
 
     const aiFlags: string[] = [];
@@ -213,7 +215,7 @@ export async function runAiForVisit(visitId: number): Promise<void> {
     const flags = uniq([...fresh!.flags, ...aiFlags]);
     const hadNewFlags = aiFlags.some((f) => !fresh!.flags.includes(f));
     await db.update(schema.visits).set({
-      aiStatus: "done", aiScore: shelf.score_1_10, aiSummary: shelf.summary, flags,
+      aiStatus: "done", aiScore: shelf?.score_1_10 ?? null, aiSummary: shelf?.summary ?? (aiFlags.length ? null : screening.note), flags,
       flagDetails: { ...fresh!.flagDetails, ...(aiFlags.length ? { ai_note: screening.note } : {}) },
       status: flags.length ? "flagged" : "verified",
     }).where(eq(schema.visits.id, visitId));
