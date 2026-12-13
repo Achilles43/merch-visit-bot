@@ -20,6 +20,8 @@ export const config = {
   publicBaseUrl: (process.env.PUBLIC_BASE_URL ?? "").replace(/\/+$/, ""),
   telegramToken: process.env.TELEGRAM_BOT_TOKEN ?? "",
   anthropicKey: process.env.ANTHROPIC_API_KEY ?? "",
+  /** Master AI switch. AI_ENABLED=false turns all AI off even if a key is set. */
+  aiEnabled: (process.env.AI_ENABLED ?? "true").trim().toLowerCase() !== "false" && Boolean(process.env.ANTHROPIC_API_KEY),
   databaseUrl: process.env.DATABASE_URL ?? "postgres://merch:merch@localhost:5432/merch",
   adminPassword: process.env.ADMIN_PASSWORD ?? "",
   multiDayMode: multiDay as MultiDayMode,

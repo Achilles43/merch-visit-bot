@@ -5,7 +5,7 @@ import { config } from "../config.ts";
 import { db, schema } from "../db/index.ts";
 import { SCREENING_SYSTEM, SHELF_SYSTEM } from "./prompts.ts";
 
-export const aiEnabled = Boolean(config.anthropicKey);
+export const aiEnabled = config.aiEnabled;
 const client = aiEnabled ? new Anthropic({ apiKey: config.anthropicKey, maxRetries: 2 }) : null;
 
 export const ScreeningSchema = z.object({

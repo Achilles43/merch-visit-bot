@@ -32,6 +32,7 @@ Copy `.env.example` → `.env`.
 | Variable | Purpose |
 |---|---|
 | `TELEGRAM_BOT_TOKEN` | From @BotFather. Empty → bot disabled, web/admin still run. |
+| `AI_ENABLED` | `false` turns every AI call off (visits still saved and rule-checked). AI runs only when this is not `false` **and** a key is set. |
 | `ANTHROPIC_API_KEY` | Empty → AI checks skipped, visits still saved and rule-checked. |
 | `DATABASE_URL` | Postgres connection string. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Photo bucket. Empty → local `./data/uploads` (dev only — not persistent on Railway). |

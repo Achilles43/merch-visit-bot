@@ -1,6 +1,9 @@
 node_modules
 .env
+.env.*
+!.env.example
 data/uploads
-data/routes.xlsx
 *.log
-data/people.csv
+# client data: never commit
+routes.xlsx
+people.csv
